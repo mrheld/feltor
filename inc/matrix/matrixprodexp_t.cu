@@ -87,8 +87,8 @@ int main(int argc, char * argv[])
             "K_0(-alpha A)",
             "K_0(d, -alpha A)",
             "K_0(-alpha A, d)",
-//             "K_0_naive(d, -alpha A)",
-//             "K_0_naive(-alpha A, d)",
+//             "K_0_naive(d, -alpha A)", //very slow
+//             "K_0_naive(-alpha A, d)", //very slow
             "K_0(-alpha d A)",
             "K_0(-alpha A d )"
     };
@@ -101,7 +101,7 @@ int main(int argc, char * argv[])
     int dim_ids[5], tvarID;
     err = dg::file::define_dimensions( ncid, dim_ids, &tvarID, g);
 
-//     std::string names[5] = {"K0","K0_prod","K0_prodadj","K0_prod_naive","K0_prodadj_naive"};
+//     std::string names[5] = {"K0","K0_prod","K0_prodadj","K0_prod_naive","K0_prodadj_naive"}; //with naive
     std::string names[5] = {"K0","K0_prod","K0_prodadj","K0_app","K0_appadj"};
     int dataIDs[5];
     for( unsigned i=0; i<5; i++){
@@ -145,7 +145,7 @@ int main(int argc, char * argv[])
         dg::mat::UniversalLanczos<Container> krylovfunceigend( x, max_iter);
 
         auto func = dg::mat::make_FuncEigen_Te1( funcs[u]);
-        double time = t.diff();
+        double time = 0.0;
         unsigned iter_sum=0;
         
         //MLanczos-universal

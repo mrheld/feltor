@@ -77,9 +77,9 @@ int main(int argc, char * argv[])
         [](double x) { return dg::mat::GyrolagK<double>(0.,-alpha)(x);},      
     };
     std::vector<std::string> outs = {
-            "K_0(-alpha A)",
-            "K_0(d, -alpha A)",
-            "K_0(-alpha A, d)",
+        "K_0(-alpha A)",
+        "K_0(d, -alpha A)",
+        "K_0(-alpha A, d)",
     };
     
     for( unsigned u=0; u<funcs.size(); u++)
@@ -101,9 +101,8 @@ int main(int argc, char * argv[])
         dg::mat::UniversalLanczos<Container> krylovfunceigend( x, max_iter);
 
         auto func = dg::mat::make_FuncEigen_Te1( funcs[u]);
-        double time = t.diff();
+        double time = 0.0;
         unsigned iter_sum=0;
-        
         //MLanczos-universal
         if (u==0)
         {
@@ -114,6 +113,8 @@ int main(int argc, char * argv[])
         }
         if (u==1)
         {
+            std::cout << "3" << ":\n";
+
             t.tic();
             //Tridiagonalize A first to T with the stopping condition for the function exp(-max(d)*alpha A)
             auto Tf = krylovfunceigen.tridiag(func, A,  b, w2d, eps, 1.,  "universal");

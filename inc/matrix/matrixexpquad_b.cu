@@ -21,7 +21,7 @@ const double ell_fac = (m*m+n*n);
 
 //gauss Laguerre quadrature parameters
 const int GLs=9; //gl quad with 5 for 12 GL points (use maximum 9 for 64 points) 
-const double fac=1.; //scales error in GL quadrature. Small value for better accuracy, but works for matrix exponential
+const double fac=1e-6; // error in GL quadrature. Small value for better accuracy, but works for matrix exponential
 
 //ogata quadrature parameters
 const double eps_o = 1e-17;
@@ -88,14 +88,15 @@ int main(int argc, char * argv[])
         //exp with elliptic via GLag quadrature
         [](double x) { 
             double integral=0.0;
-            //exp(-alpha x) = int_0^inf dt exp(-t) BesselJ0(2*sqrt(t*alpha*x)) \approx w_i BesselJ0(sqrt(4*t_i*alpha*x))
-            for (int i=0; i<GLo[GLs]; i++) integral+=GLw[GLs][i]*boost::math::cyl_bessel_j(0, sqrt(4.*GLx[GLs][i]*alpha*x*fac));
-            return pow(integral,1./fac);
+            //exp(-alpha x) = int_0^inf dt exp(-t) BesselJ0(sqrt(4*t*alpha*x)) \approx w_i BesselJ0(sqrt(4*t_i*alpha*x))
+            for (int i=0; i<GLo[GLs]; i++) integral+=GLw[GLs][i]*boost::math::cyl_bessel_j(0, sqrt(4.*GLx[GLs][i]*alpha*x));
+            return integral;
         },
-        [](double x) {     
+        //exp with elliptic via GLag quadrature modified by scaling
+        [](double x) {
             double integral=0.0;
-            //exp(-alpha x) = int_0^inf dt exp(-t) BesselJ0(2*sqrt(t*alpha*x)) \approx w_i BesselJ0(sqrt(4*t_i*alpha*x))
-            for (int i=0; i<GLo[GLs]; i++) integral+=GLw[GLs][i]*boost::math::cyl_bessel_j(0, sqrt(4.*GLx[GLs][i]))*exp(-GLx[GLs][i]*(1.0/(alpha*x*fac)-1.0))/(alpha*x*fac);
+            //exp(-alpha x) \approx (w_i BesselJ0(sqrt(4*t_i*alpha*x*fac)))^(-fac)
+            for (int i=0; i<GLo[GLs]; i++) integral+=GLw[GLs][i]*boost::math::cyl_bessel_j(0, sqrt(4.*GLx[GLs][i]*alpha*x*fac));
             return pow(integral,1./fac);
         },
         //exp via Ogata quadrature 
@@ -140,11 +141,11 @@ int main(int argc, char * argv[])
     std::vector<std::string> outs = {
             "K_0(-alpha A)",
             //exp via quadrature rules
-            "K_0_GLag(-alpha A)",
-            "K_0_GLagalt(-alpha A)",
-            "K_0_Ogata(-alpha A)",
-            "K_0_GLegZ(-alpha A)",
-            "K_0_GLeglog(-alpha A)"
+            "K_0(-alpha A)_GL",
+	    "K_0(-alpha A)_GL_mod",
+            "K_0(-alpha A)_Ogata",
+            "K_0(-alpha A)_GLeg_Z",
+            "K_0(-alpha A)_GLeg_log"
     };
     for( unsigned u=0; u<funcs.size(); u++)
     {
