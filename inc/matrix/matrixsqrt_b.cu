@@ -175,7 +175,7 @@ int main(int argc, char * argv[])
         std::cout << "    iter: "<<std::setw(3)<<iter_arr << "\n";
         std::cout << "    iterT: "<<std::setw(3)<<number << "\n";
     }
-    //////////////////Krylov solve via Lanczos method and ODE sqrt solve
+    //////////////////Krylov solve via Lanczos method and eigen solve
     {
         std::cout << "\nUniversal-M-Lanczos+Eigen:\n";
         b = dg::evaluate(rhsHelmholtzsqrt, g);

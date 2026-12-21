@@ -102,7 +102,7 @@ struct GAMMA0
 
 
 /**
- * @brief \f$ f(x) = (-a*x)^n/n! exp(a*x) \f$ 
+ * @brief \f$ f(x) = (-a*x)^n/n! exp(a*x) \f$
  *
  * @tparam T value type
  */
@@ -195,7 +195,7 @@ struct Gyrointegranttrans2
 };
 
 /**
- * @brief \f$ f(x) =J_0(-4.0*t*ln(x))\f$ 
+ * @brief \f$ f(x) =J_0(-4.0*t*ln(x))\f$. Note that \f$ \int_0^1 dx f(x) =\exp(-t)\f$
  *
  * @tparam T value type
  */

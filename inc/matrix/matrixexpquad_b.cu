@@ -74,6 +74,9 @@ int main(int argc, char * argv[])
     const Container w2d = dg::create::weights( g);
     dg::Elliptic<dg::CartesianGrid2d, Matrix, Container> A( {g, dg::centered, 1.0});
 
+    Container x = dg::evaluate(lhs, g), x_exac(x), b(x), error(x);
+
+
     std::function<double (double,double )> func2
     {
 	[](double x, double t)
@@ -130,8 +133,8 @@ int main(int argc, char * argv[])
         },
         //exp with elliptiva via GLeg quadrature with log transform
         [](double x) {            
-            dg::Grid1d g1d( 0, 1, GLeg_n, GLeg_Nx);
-            dg::mat::Gyrointegranttranslog<double> fg(abs(x)*alpha); //!sometimes negative eigenvalues appear!
+            dg::Grid1d g1d( 0., 1., GLeg_n, GLeg_Nx); //the grid on x=[0,1], x <-> t here
+            dg::mat::Gyrointegranttranslog<double> fg(alpha*fabs(x)); //= J_0(Sqrt((-x) 4 log(t))) //!sometimes negative eigenvalues appear!
             const dg::HVec f = dg::evaluate( fg, g1d); 
             const dg::HVec w1d = dg::create::weights( g1d);
             double integral= dg::blas1::dot(w1d, f);
@@ -142,19 +145,15 @@ int main(int argc, char * argv[])
             "K_0(-alpha A)",
             //exp via quadrature rules
             "K_0(-alpha A)_GL",
-	    "K_0(-alpha A)_GL_mod",
+            "K_0(-alpha A)_GL_mod",
             "K_0(-alpha A)_Ogata",
             "K_0(-alpha A)_GLeg_Z",
             "K_0(-alpha A)_GLeg_log"
     };
+    dg::blas1::scal(x_exac, funcs[0](ell_fac));
     for( unsigned u=0; u<funcs.size(); u++)
     {
         std::cout << "\n#Compute x = "<<outs[u]<<" b " << std::endl;
-
-        Container x = dg::evaluate(lhs, g), x_exac(x), b(x), error(x);
-        if (u>0 ) dg::blas1::scal(x_exac, funcs[0](ell_fac)); //use exact exp(-alpha A) for quadrature schemes
-        else dg::blas1::scal(x_exac, funcs[u](ell_fac));
-
         std::cout << outs[u] << ":\n";
         
         dg::mat::UniversalLanczos<Container> krylovfunceigen( x, max_iter);

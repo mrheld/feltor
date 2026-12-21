@@ -331,10 +331,11 @@ int main(int argc, char * argv[])
 //                 iter_sum+=iter;
 //                 dg::blas1::axpby(1.0, x_h, 1.0, x);
 //             }
-//             t.toc();m_precond
+//             t.toc();
 //             time = t.diff();
 //            A.set_chi(one);
 //         }
+        //Compute K_0(-alpha d A)
         if (u==3)
         {
             A.set_delta(d); //A->  D A
@@ -344,6 +345,7 @@ int main(int argc, char * argv[])
             time = t.diff();
             A.set_delta(one);
         }
+        //compute K_0(-alpha  A d)
         if (u==4)
         {
             A.set_gamma(d); //A-> A D

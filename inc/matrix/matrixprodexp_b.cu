@@ -25,6 +25,7 @@ const double m=1./2.;
 const double n=1.;
 const double ms=1./2.;
 const double ns=2.;
+//const double alpha = 1./2.;
 const double alpha = 1./2.;
 const double ell_fac = (m*m+n*n);
 const double ell_facs = (ms*ms+ns*ns);
@@ -74,24 +75,27 @@ int main(int argc, char * argv[])
     std::vector< std::function<double (double)>> funcs{
         [](double x) { return dg::mat::GyrolagK<double>(0.,-alpha)(x);},
         [](double x) { return dg::mat::GyrolagK<double>(0.,-alpha)(x);},
-        [](double x) { return dg::mat::GyrolagK<double>(0.,-alpha)(x);},      
+        [](double x) { return dg::mat::GyrolagK<double>(0.,-alpha)(x);}
+//         [](double x) { return dg::mat::GyrolagK<double>(0.,-alpha)(x);}
     };
     std::vector<std::string> outs = {
         "K_0(-alpha A)",
         "K_0(d, -alpha A)",
-        "K_0(-alpha A, d)",
+        "K_0(-alpha A, d)"
+//         "K_0(-alpha A, d)"
     };
     
     for( unsigned u=0; u<funcs.size(); u++)
     {
         std::cout << "\n#Compute x = "<<outs[u]<<" b " << std::endl;
 
-        Container x = dg::evaluate(lhs, g), x_exac(x), x_h(x), b(x), error(x);
-        Container b_h(b);
+        Container x = dg::evaluate(lhs, g), x_exac(x), x_h(x), b(x), b_h(x), error(x);
         Container one = dg::evaluate(dg::ONE(), g);
         
         //note that d must fulfill boundary conditions and should be positive definite!
         Container d = dg::evaluate(dg::Cauchy(lx/2., ly/2., 3., 3., amp), g);
+        const double max_d = dg::blas1::reduce(d, 0., dg::AbsMax<double>() );
+
         //add constant background field to d
         dg::blas1::plus(d, bgamp);
         
@@ -103,7 +107,7 @@ int main(int argc, char * argv[])
         auto func = dg::mat::make_FuncEigen_Te1( funcs[u]);
         double time = 0.0;
         unsigned iter_sum=0;
-        //MLanczos-universal
+        //Krylov solve of exp(- \alpha A) b = x with MLanczos-universal and Eigen decomposition
         if (u==0)
         {
             t.tic();
@@ -111,9 +115,15 @@ int main(int argc, char * argv[])
             t.toc();
             time = t.diff();
         }
+        //Krylov solve exp(d, - \alpha A) b = x with MLanczos-universal and Eigen decomposition
         if (u==1)
         {
-            std::cout << "3" << ":\n";
+            Container fd(d); // helper variable
+            //Tridiagonalize function f(x max(d))
+            std::function<double (double)> funcs_scaled{
+                [=](double x) { return dg::mat::GyrolagK<double>(0.,-max_d*alpha)(x);}
+            };
+            auto func_scaled = dg::mat::make_FuncEigen_Te1( funcs_scaled);
 
             t.tic();
             //Tridiagonalize A first to T with the stopping condition for the function exp(-max(d)*alpha A)
@@ -128,7 +138,6 @@ int main(int argc, char * argv[])
             //Compute c[l], v[l] and utilize them for x
             std::vector<Container> c{iter,d}, v{iter,d};
             dg::HVec e_l(iter, 0.); //unit vector e_l
-            Container fd(d); // helper variable
             dg::blas1::scal(x,0.0);
             for( unsigned l=0; l<iter; l++)
             {
@@ -144,19 +153,31 @@ int main(int argc, char * argv[])
                     dg::blas1::transform(fd, fd, dg::mat::GyrolagK<double>(0.,-alpha));
                     dg::blas1::axpby( evecs(0,j)*evecs(l,j), fd, 1., c[l]);
                 }
-                //compute v[l]
-                krylovfunceigen.normMbVy(A, Tf, e_l, v[l], b, krylovfunceigen.get_bnorm()); //v[l]=  ||b|| V e_l
+                //compute v[l]=  ||b|| V e_l
+                krylovfunceigen.normMbVy(A, Tf, e_l, v[l], b, krylovfunceigen.get_bnorm());
                 //compute x+=v[l] p. c[l]
                 dg::blas1::pointwiseDot(1.0, v[l], c[l], 1.0, x);
             }
             t.toc();
             time = t.diff();
         }
+        //Krylov solve exp(- \alpha A, d) b = x with MLanczos-universal and Eigen decomposition
         if (u==2)
         {
             t.tic();
             //Tridiagonalize diagonal matrix d
-            auto Rf = krylovfunceigend.tridiag(func, d,  b, w2d, 1e-12, 1.,  "universal");
+             std::function<double (double)> funch{
+                [](double x) { return dg::mat::GyrolagK<double>(0.,-alpha)(x);}
+            };
+            auto funcss = dg::mat::make_FuncEigen_Te1( funch);
+
+            std::function<double (double)> funcs_scaled{
+                [=](double x) { return dg::mat::GyrolagK<double>(0.,-max_d*alpha)(x);}
+            };
+            auto func_scaled = dg::mat::make_FuncEigen_Te1( funcs_scaled);
+
+
+            auto Rf = krylovfunceigend.tridiag(funcss, d,  b, w2d, 1e-12, 1.,  "universal");
             unsigned iter_Rf = krylovfunceigend.get_iter();
             iter_sum+=iter_Rf;
             std::cout << "#    universal-iter-Rf: "<<std::setw(3)<< iter_Rf << "\n";
@@ -180,9 +201,8 @@ int main(int argc, char * argv[])
                 dg::blas1::scal(e_k, 0.0);
                 e_k[k] = 1.;
                 dg::blas1::pointwiseDot(e_k, y, e_1); //y = e_k * (E_Rf^T e_1) = 1_k E_Rf^T e_1 
-                dg::blas2::symv(E_Rf, e_1, e_k);        //h_k =E_Rf (e_k * (E_Rf^T e_1)) =E_Rf 1_k E_Rf^T e_1      
+                dg::blas2::symv(E_Rf, e_1, e_k);      //h_k =E_Rf (e_k * (E_Rf^T e_1)) =E_Rf 1_k E_Rf^T e_1
                 krylovfunceigend.normMbVy(d, Rf, e_k, fd, b, krylovfunceigend.get_bnorm()); //v_k=  ||b||_M V_Rf h_k
-                
                  
                 //Solve 
                 //is it important that v_k = fd respects the boundary conditions?, takes now much longer because the test function is no longer an eigenfunction
@@ -195,6 +215,62 @@ int main(int argc, char * argv[])
             t.toc();
             time = t.diff();
         }
+//         if (u==3)
+//         {
+//             Container fd(d); //helper variable
+//             t.tic();
+//             //Tridiagonalize A first to T with the stopping condition for the function exp(-max(d)*alpha A)
+//             auto Tf = krylovfunceigen.tridiag(func, A,  b, w2d, eps, 1,  "universal");
+//             iter = krylovfunceigen.get_iter();
+//             std::cout << "iter: " <<  iter << std::endl;
+//             //make eigendecomposition of f(d T) e_1 = E_T f(d eval_T) E_T^T e_1
+//             cusp::array2d< double, cusp::host_memory> evecs(iter,iter);
+//             cusp::array1d< double, cusp::host_memory> evals(iter);
+//             cusp::lapack::stev(Tf.values.column(1), Tf.values.column(2), evals, evecs, 'V');
+//
+//             //Compute c[l], v[l] and utlize them for x
+//             std::vector<Container> v{iter,d}, c{iter,d};
+//             dg::HVec e_k(iter, 0.); //unit vector e_k
+//             dg::blas1::scal(x, 0.0);
+//             //precompute v_k
+//             for( unsigned k=0; k<iter; k++)
+//             {
+//                 dg::blas1::copy( 0, v[k]); // init sum
+//                 dg::blas1::copy( 0, c[k]); // init sum
+//                 //e_l
+//                 dg::blas1::scal(e_k, 0.0);
+//                 e_k[k] = 1.;
+//                 //compute v[l]
+// //                 krylovfunceigen.normMbVy(A, Tf, e_k, v[k], b, 1.0); //v_k=  V e_k //set bnorm = 1.0; the latter is not the same than the two lines below, why ?
+//                 krylovfunceigen.normMbVy(A, Tf, e_k, v[k], b, krylovfunceigen.get_bnorm()); //v_k= ||b||_M V e_k
+//                 dg::blas1::scal( v[k], 1./krylovfunceigen.get_bnorm()); //v_k = V e_k
+//             }
+//             //Compute v[k]
+//             for( unsigned l=0; l<iter; l++)
+//             {
+//                 for( unsigned i=0; i<iter; i++)
+//                 {
+//                     dg::blas1::axpby( evals[i], d, 0., fd); //fd = lambda_i d
+//                     dg::blas1::transform(fd, fd, dg::mat::GyrolagK<double>(0.,-alpha)); //fd =  f(lambda_i d)
+//                     for( unsigned k=0; k<iter; k++)
+//                     {
+//                         dg::blas1::pointwiseDot(evecs(l,i)*evecs(i,k), fd, v[k], 1.0, c[l]); //c_l += (eps_{l,i} eps_{k,i}) f(lambda_i d) * v_k
+//                     }
+//                 }
+//                 dg::blas1::axpby(dg::blas2::dot(c[l], w2d, b),  v[l], 1., x); //x += (c_l.M b) v_l
+//
+//             }
+// //             //Compute errors in b and d approximation
+// //             dg::blas1::scal(b_h,0.);
+// //             dg::blas1::scal(fd,0.);
+// //             for( unsigned l=0; l<iter; l++)
+// //             {
+// //                 dg::blas1::axpby(fabs(dg::blas2::dot(v[l], w2d, d)),  v[l], 1., b_h);
+// //                 dg::blas1::axpby(dg::blas2::dot(v[l], w2d, b),  v[l], 1., fd);
+// //             }
+//             t.toc();
+//             time = t.diff();
+//         }
         //Compute errors
         if (u==0)
         {
@@ -204,7 +280,7 @@ int main(int argc, char * argv[])
         {
             Container fd(d); // helper variable
             //Compute absolute and relative error in adjointness 
-            if (u==2 )
+            if (u==2 || u==3 )
             {
                 x_h = dg::evaluate(lhss, g); // -> g
                 dg::blas1::axpby(ell_facs, d, 0.0, fd);
@@ -229,11 +305,14 @@ int main(int argc, char * argv[])
             dg::blas1::pointwiseDot(fd, x_h, x_exac); //x_exac = f(-alpha*(m^2+n^2) d) sin(m x) cos(n y)
         }        
         std::cout << "    universal-time: "<<time<<"s \n";
-        if (u==0 || u==1) {
+        if (u==0 || u==1 ) {
             dg::blas1::axpby(1.0, x, -1.0, x_exac, error);
             erel = sqrt(dg::blas2::dot( w2d, error) / dg::blas2::dot( w2d, x_exac));
             std::cout << "    universal-error: "<<erel  << "\n";
             std::cout << "    universal-iter: " <<std::setw(3)<< iter << "\n";            
+        }
+        else if  (u==3) {
+            std::cout << "    universal-iter: " <<std::setw(3)<< iter << "\n";
         }
         else std::cout << "    universal-iter: " <<std::setw(3)<< iter_sum << "\n";
     }
